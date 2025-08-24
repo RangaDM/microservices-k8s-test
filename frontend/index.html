@@ -1,19 +1,242 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Simple UI</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flask Backend Frontend</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+            transition: background-color 0.3s;
+        }
+        .button:hover {
+            background-color: #0056b3;
+        }
+        .button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        .response-box {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 20px;
+            margin: 20px 0;
+            min-height: 100px;
+        }
+        .status {
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        .success { color: #28a745; }
+        .error { color: #dc3545; }
+        .loading { color: #ffc107; }
+        .input-group {
+            margin: 15px 0;
+        }
+        .input-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        .input-group input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        .environment-info {
+            background-color: #e7f3ff;
+            border: 1px solid #b3d9ff;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 20px 0;
+        }
+        .environment-info h3 {
+            margin-top: 0;
+            color: #0066cc;
+        }
+    </style>
 </head>
 <body>
-    <h1>Response from Backend:</h1>
-    <p id="response">Loading...</p>
+    <div class="container">
+        <h1>Flask Backend Frontend</h1>
+        
+        <div class="environment-info">
+            <h3>Environment Information</h3>
+            <p><strong>Current Environment:</strong> <span id="envType">Detecting...</span></p>
+            <p><strong>Backend URL:</strong> <span id="currentBackendUrl">Detecting...</span></p>
+            <p><strong>Note:</strong> For Minikube, the backend URL will be automatically detected.</p>
+        </div>
+        
+        <div class="input-group">
+            <label for="backendUrl">Backend URL (Override):</label>
+            <input type="text" id="backendUrl" placeholder="Leave empty for auto-detection">
+        </div>
+
+        <div>
+            <button class="button" onclick="testConnection()">Test Connection</button>
+            <button class="button" onclick="callHello()">Call Hello Endpoint</button>
+            <button class="button" onclick="clearResponse()">Clear Response</button>
+            <button class="button" onclick="detectEnvironment()">Detect Environment</button>
+        </div>
+
+        <div class="response-box">
+            <div class="status" id="status">Ready</div>
+            <div id="response">Click a button to interact with the backend...</div>
+        </div>
+    </div>
+
     <script>
-        fetch('/api/hello')
-            .then(res => res.text())
-            .then(text => document.getElementById('response').innerText = text)
-            .catch(err => {
-                console.error(err);
-                document.getElementById('response').innerText = 'Error fetching data';
-            });
+        let detectedBackendUrl = '';
+        let environmentType = '';
+
+        function updateStatus(message, type) {
+            const statusElement = document.getElementById('status');
+            statusElement.textContent = message;
+            statusElement.className = `status ${type}`;
+        }
+
+        function updateResponse(content) {
+            document.getElementById('response').innerHTML = content;
+        }
+
+        function updateEnvironmentInfo() {
+            document.getElementById('envType').textContent = environmentType;
+            document.getElementById('currentBackendUrl').textContent = detectedBackendUrl || 'Not detected';
+        }
+
+        function getBackendUrl() {
+            const overrideUrl = document.getElementById('backendUrl').value.trim();
+            return overrideUrl || detectedBackendUrl;
+        }
+
+        async function detectEnvironment() {
+            updateStatus('Detecting environment...', 'loading');
+            
+            try {
+                // Try to detect if we're running in Minikube
+                const minikubeUrl = 'http://flask-backend-service.default.svc.cluster.local';
+                const response = await fetch(`${minikubeUrl}/hello`);
+                
+                if (response.ok) {
+                    environmentType = 'Minikube (Internal)';
+                    detectedBackendUrl = minikubeUrl;
+                    updateStatus('Minikube environment detected!', 'success');
+                    updateResponse(`<strong>Environment:</strong> ${environmentType}<br><strong>Backend URL:</strong> ${detectedBackendUrl}<br><strong>Status:</strong> Connected successfully`);
+                } else {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+            } catch (error) {
+                // Try localhost for development
+                try {
+                    const localResponse = await fetch('http://localhost:5000/hello');
+                    if (localResponse.ok) {
+                        environmentType = 'Local Development';
+                        detectedBackendUrl = 'http://localhost:5000';
+                        updateStatus('Local development environment detected!', 'success');
+                        updateResponse(`<strong>Environment:</strong> ${environmentType}<br><strong>Backend URL:</strong> ${detectedBackendUrl}<br><strong>Status:</strong> Connected successfully`);
+                    } else {
+                        throw new Error(`HTTP ${localResponse.status}`);
+                    }
+                } catch (localError) {
+                    environmentType = 'Unknown';
+                    detectedBackendUrl = '';
+                    updateStatus('Environment detection failed', 'error');
+                    updateResponse(`<strong>Error:</strong> Could not detect environment.<br><br><strong>For Minikube:</strong> Make sure your backend is deployed and running.<br><strong>For Local:</strong> Make sure your Flask backend is running on localhost:5000`);
+                }
+            }
+            
+            updateEnvironmentInfo();
+        }
+
+        async function testConnection() {
+            const backendUrl = getBackendUrl();
+            if (!backendUrl) {
+                updateStatus('Please detect environment first or enter a backend URL', 'error');
+                return;
+            }
+
+            updateStatus('Testing connection...', 'loading');
+            
+            try {
+                const response = await fetch(`${backendUrl}/hello`);
+                if (response.ok) {
+                    const text = await response.text();
+                    updateStatus('Connection successful!', 'success');
+                    updateResponse(`<strong>Response:</strong> ${text}<br><br><strong>Status:</strong> ${response.status} ${response.statusText}<br><strong>Backend URL:</strong> ${backendUrl}`);
+                } else {
+                    updateStatus(`Connection failed: ${response.status}`, 'error');
+                    updateResponse(`Backend responded with status: ${response.status} ${response.statusText}`);
+                }
+            } catch (error) {
+                updateStatus('Connection failed', 'error');
+                updateResponse(`Error: ${error.message}<br><br>Make sure your backend is running and accessible at ${backendUrl}`);
+            }
+        }
+
+        async function callHello() {
+            const backendUrl = getBackendUrl();
+            if (!backendUrl) {
+                updateStatus('Please detect environment first or enter a backend URL', 'error');
+                return;
+            }
+
+            updateStatus('Calling hello endpoint...', 'loading');
+            
+            try {
+                const response = await fetch(`${backendUrl}/hello`);
+                const text = await response.text();
+                
+                if (response.ok) {
+                    updateStatus('Hello endpoint called successfully!', 'success');
+                    updateResponse(`<strong>Response from /hello:</strong><br>${text}<br><br><strong>Backend URL:</strong> ${backendUrl}`);
+                } else {
+                    updateStatus(`Hello endpoint failed: ${response.status}`, 'error');
+                    updateResponse(`Backend responded with status: ${response.status} ${response.statusText}`);
+                }
+            } catch (error) {
+                updateStatus('Hello endpoint failed', 'error');
+                updateResponse(`Error calling hello endpoint: ${error.message}`);
+            }
+        }
+
+        function clearResponse() {
+            updateStatus('Ready', '');
+            updateResponse('Click a button to interact with the backend...');
+        }
+
+        // Auto-detect environment on page load
+        window.addEventListener('load', () => {
+            updateStatus('Ready', '');
+            detectEnvironment();
+        });
     </script>
 </body>
 </html>
